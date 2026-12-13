@@ -9,6 +9,7 @@ security boundary; never use it on untrusted questions.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -89,13 +90,14 @@ class PythonSandboxTool(Tool):
         def limits():  # applied in the child process (Unix only)
             import resource
 
-            cpu = int(self.cfg.sandbox_timeout_s)
+            # Backstop only: set above the wall-clock timeout so the timeout below always fires first.
+            cpu = int(self.cfg.sandbox_timeout_s) + 2
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
             resource.setrlimit(resource.RLIMIT_AS, (512 * 2**20, 512 * 2**20))
 
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                return subprocess.run(
+                proc = subprocess.run(
                     [sys.executable, "-I", "-c", code],
                     capture_output=True,
                     text=True,
@@ -106,3 +108,6 @@ class PythonSandboxTool(Tool):
                 )
             except subprocess.TimeoutExpired as exc:
                 raise ToolError(ErrorCode.TIMEOUT, f"code ran longer than {self.cfg.sandbox_timeout_s:.0f} s (infinite loop?)") from exc
+        if os.name == "posix" and proc.returncode == -signal.SIGXCPU:  # killed by the CPU backstop
+            raise ToolError(ErrorCode.TIMEOUT, f"code ran longer than {self.cfg.sandbox_timeout_s:.0f} s (infinite loop?)")
+        return proc

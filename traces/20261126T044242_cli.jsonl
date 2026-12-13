@@ -1,0 +1,1 @@
+{"t": 0.009, "event": "question", "id": "cli", "question": "A model has 213 million parameters in 16-bit floats. How many GB are the weights?", "model": "claude-sonnet-5-5"}
