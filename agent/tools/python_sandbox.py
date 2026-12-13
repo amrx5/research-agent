@@ -79,7 +79,10 @@ class PythonSandboxTool(Tool):
             self.cfg.sandbox_image, "python", "-I", "-",
         ]
         try:
-            return subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=self.cfg.sandbox_timeout_s)
+            proc = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=self.cfg.sandbox_timeout_s)
+            if proc.returncode == 125:  # docker itself failed, not the user's code
+                raise ToolError(ErrorCode.INTERNAL, f"sandbox not available: {proc.stderr.strip()[:200]} - run: docker build -t research-agent-sandbox sandbox/")
+            return proc
         except subprocess.TimeoutExpired as exc:
             subprocess.run(["docker", "kill", name], capture_output=True)
             raise ToolError(ErrorCode.TIMEOUT, f"code ran longer than {self.cfg.sandbox_timeout_s:.0f} s (infinite loop?)") from exc
